@@ -1,0 +1,36 @@
+# Scale on requests waiting in vLLM's scheduler queue, averaged per replica.
+# GPU utilisation is a poor signal for LLM serving: a replica sits near 100%
+# whether it has 2 or 200 requests queued.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: qwen-small
+  namespace: llm
+spec:
+  scaleTargetRef:
+    name: qwen-small-predictor
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  pollingInterval: 10
+  cooldownPeriod: 300
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 60
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 120
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus-operated.monitoring.svc:9090
+        query: sum(vllm:num_requests_waiting{namespace="llm",pod=~"qwen-small-predictor-.*"})
+        threshold: "8"

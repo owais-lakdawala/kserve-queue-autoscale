@@ -1,0 +1,14 @@
+# Prometheus Operator scrapes vLLM's /metrics from every predictor pod.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: vllm
+  namespace: llm
+spec:
+  selector:
+    matchLabels:
+      serving.kserve.io/inferenceservice: qwen-small
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 5s

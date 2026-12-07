@@ -1,0 +1,47 @@
+# Raw deployment mode: KEDA scales a plain Deployment, so we turn Knative off
+# for this service. With Knative's own autoscaler you only get concurrency /
+# RPS signals, not the server's internal queue.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: qwen-small
+  namespace: llm
+  annotations:
+    serving.kserve.io/deploymentMode: RawDeployment
+    serving.kserve.io/autoscalerClass: external
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 4
+    containers:
+      - name: kserve-container
+        image: vllm/vllm-openai:v0.6.3
+        args:
+          - --model=Qwen/Qwen2.5-1.5B-Instruct
+          - --port=8080
+          - --max-num-seqs=32
+          - --gpu-memory-utilization=0.85
+        ports:
+          - containerPort: 8080
+            name: http
+            protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          periodSeconds: 5
+        resources:
+          limits:
+            nvidia.com/gpu: "1"
+          requests:
+            cpu: "2"
+            memory: 12Gi
+        volumeMounts:
+          - name: hf-cache
+            mountPath: /root/.cache/huggingface
+    volumes:
+      # node-local cache so a new replica on a warm node skips the download
+      - name: hf-cache
+        hostPath:
+          path: /var/cache/hf
+          type: DirectoryOrCreate
